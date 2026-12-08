@@ -302,3 +302,30 @@ test('admin can delete event along with categories', function () {
     $response->assertRedirect(route('admin.events.index'));
     expect(Event::find($this->event->id))->toBeNull();
 });
+
+test('peserta cannot register more than one bird in the same category', function () {
+    $this->actingAs($this->peserta);
+
+    $secondBird = Burung::create([
+        'user_id' => $this->peserta->id,
+        'nama_burung' => 'Burung Kedua Test',
+        'slug' => 'burung-kedua-test',
+        'jenis_burung' => 'Murai Batu',
+    ]);
+
+    // Daftar burung pertama berhasil
+    $this->postJson(route('peserta.daftar.store'), [
+        'kategori_lomba_id' => $this->kategori->id,
+        'burung_id' => $this->burung->id,
+        'metode_pembayaran' => 'qris',
+        'auto_verify' => 1,
+    ])->assertStatus(200);
+
+    // Daftar burung kedua ke kategori yang sama ditolak (422)
+    $this->postJson(route('peserta.daftar.store'), [
+        'kategori_lomba_id' => $this->kategori->id,
+        'burung_id' => $secondBird->id,
+        'metode_pembayaran' => 'qris',
+        'auto_verify' => 1,
+    ])->assertStatus(422);
+});

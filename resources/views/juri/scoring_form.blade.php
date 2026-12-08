@@ -80,7 +80,7 @@
                 <button type="button" onclick="adjustScore('skor_visual', -1.0)" {{ !$canEdit ? 'disabled' : '' }} class="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold flex items-center justify-center text-lg active:scale-95 transition-all">
                     -
                 </button>
-                <input type="range" name="skor_visual" id="skor_visual" min="1.00" max="100.00" step="0.50"
+                <input type="range" name="skor_visual" id="skor_visual" min="1.00" max="100.00" step="0.10"
                        value="{{ old('skor_visual', $penilaian->skor_visual ?? '85.00') }}"
                        oninput="updateDisplay('visual', this.value)"
                        {{ !$canEdit ? 'disabled' : '' }}
@@ -115,7 +115,7 @@
                 <button type="button" onclick="adjustScore('skor_audio', -1.0)" {{ !$canEdit ? 'disabled' : '' }} class="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold flex items-center justify-center text-lg active:scale-95 transition-all">
                     -
                 </button>
-                <input type="range" name="skor_audio" id="skor_audio" min="1.00" max="100.00" step="0.50"
+                <input type="range" name="skor_audio" id="skor_audio" min="1.00" max="100.00" step="0.10"
                        value="{{ old('skor_audio', $penilaian->skor_audio ?? '88.00') }}"
                        oninput="updateDisplay('audio', this.value)"
                        {{ !$canEdit ? 'disabled' : '' }}

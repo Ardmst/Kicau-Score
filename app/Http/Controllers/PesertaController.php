@@ -149,18 +149,40 @@ class PesertaController extends Controller
             ->where('user_id', Auth::id())
             ->firstOrFail();
 
-        // Constraint: Single-Category Bird Binding (1 Burung hanya bisa didaftarkan pada 1 kategori)
-        $alreadyRegistered = Pendaftaran::where('burung_id', $burung->id)->exists();
+        // Constraint 1: Single-Active-Session Bird Binding (1 Burung tidak bisa daftar ganda pada sesi yang masih aktif/berjalan)
+        $alreadyRegistered = Pendaftaran::where('burung_id', $burung->id)
+            ->whereHas('kategoriLomba', function ($q) {
+                $q->whereIn('status_lomba', ['upcoming', 'ongoing', 'validasi']);
+            })
+            ->exists();
         if ($alreadyRegistered) {
             if ($request->wantsJson()) {
                 return response()->json([
                     'status' => 'error',
-                    'message' => "Burung '{$burung->nama_burung}' sudah pernah terdaftar pada salah satu kategori lomba (Single-Category Binding).",
+                    'message' => "Burung '{$burung->nama_burung}' sedang terdaftar pada kategori lomba aktif lainnya.",
                 ], 422);
             }
 
             return back()->withErrors([
-                'burung_id' => "Burung '{$burung->nama_burung}' sudah pernah terdaftar pada salah satu kategori lomba (Single-Category Binding).",
+                'burung_id' => "Burung '{$burung->nama_burung}' sedang terdaftar pada kategori lomba aktif lainnya.",
+            ])->withInput();
+        }
+
+        // Constraint 2: 1 User hanya boleh mendaftarkan maksimal 1 burung pada kategori/kelas yang sama
+        $userAlreadyInCategory = Pendaftaran::where('kategori_lomba_id', $validated['kategori_lomba_id'])
+            ->where('user_id', Auth::id())
+            ->exists();
+        if ($userAlreadyInCategory) {
+            $msg = 'Anda sudah memiliki burung yang terdaftar di kategori/kelas ini. 1 peserta maksimal hanya dapat menurunkan 1 burung per kelas.';
+            if ($request->wantsJson()) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => $msg,
+                ], 422);
+            }
+
+            return back()->withErrors([
+                'kategori_lomba_id' => $msg,
             ])->withInput();
         }
 

@@ -20,14 +20,24 @@ class PublicController extends Controller
     {
         KategoriLomba::syncScheduleStatus();
 
-        $event = Event::with(['kategoriLombas' => function ($q) {
+        $events = Event::with(['kategoriLombas' => function ($q) {
             $q->withCount(['pendaftarans as total_terdaftar' => function ($sub) {
                 $sub->where('status_pembayaran', 'verified');
-            }]);
+            }])
+                ->orderBy('jam_mulai', 'asc')
+                ->orderBy('id', 'asc');
         }])
             ->where('status', '!=', 'draft')
-            ->latest('tanggal')
-            ->first() ?? Event::with('kategoriLombas')->latest()->first();
+            ->orderBy('tanggal', 'asc')
+            ->orderBy('jam_mulai', 'asc')
+            ->get();
+
+        $eventId = $request->query('event_id');
+        $event = $eventId
+            ? $events->firstWhere('id', $eventId)
+            : ($events->firstWhere(fn ($e) => $e->status === 'active' && $e->tanggal->isToday())
+                ?? $events->firstWhere('status', 'active')
+                ?? $events->first());
 
         $activeKategori = null;
         $leaderboard = collect();
@@ -39,7 +49,6 @@ class PublicController extends Controller
             }
 
             if (! $activeKategori) {
-                // Prioritize ongoing, then validasi, then finished, then upcoming
                 $activeKategori = $event->kategoriLombas->firstWhere('status_lomba', 'ongoing')
                     ?? $event->kategoriLombas->firstWhere('status_lomba', 'validasi')
                     ?? $event->kategoriLombas->firstWhere('status_lomba', 'finished')
@@ -51,12 +60,31 @@ class PublicController extends Controller
             }
         }
 
-        return view('public.index', compact('event', 'activeKategori', 'leaderboard'));
+        return view('public.index', compact('events', 'event', 'activeKategori', 'leaderboard'));
     }
 
     public function scoreboard(Request $request, ?KategoriLomba $kategori = null): View
     {
-        $event = $kategori ? $kategori->event : Event::where('status', 'active')->latest()->first();
+        KategoriLomba::syncScheduleStatus();
+
+        $events = Event::with(['kategoriLombas' => function ($q) {
+            $q->withCount(['pendaftarans as total_terdaftar' => function ($sub) {
+                $sub->where('status_pembayaran', 'verified');
+            }])
+                ->orderBy('jam_mulai', 'asc')
+                ->orderBy('id', 'asc');
+        }])
+            ->where('status', '!=', 'draft')
+            ->orderBy('tanggal', 'asc')
+            ->orderBy('jam_mulai', 'asc')
+            ->get();
+
+        $event = $kategori
+            ? $kategori->event
+            : ($events->firstWhere(fn ($e) => $e->status === 'active' && $e->tanggal->isToday())
+                ?? $events->firstWhere('status', 'active')
+                ?? $events->first());
+
         $categories = $event ? $event->kategoriLombas : KategoriLomba::all();
 
         $selectedKategori = $kategori ?? $categories->firstWhere('status_lomba', 'ongoing')
@@ -68,7 +96,7 @@ class PublicController extends Controller
             ? $this->scoringService->getKlasemenPublic($selectedKategori->id)
             : collect();
 
-        return view('public.scoreboard', compact('event', 'categories', 'selectedKategori', 'leaderboard'));
+        return view('public.scoreboard', compact('events', 'event', 'categories', 'selectedKategori', 'leaderboard'));
     }
 
     public function apiScoreboard(Request $request, ?KategoriLomba $kategori = null): JsonResponse
@@ -99,11 +127,13 @@ class PublicController extends Controller
         $leaderboard = $this->scoringService->getKlasemenPublic($selectedKategori->id);
 
         $data = $leaderboard->map(function ($item, $index) {
-            $rank = $item->peringkat ?? ($index + 1);
+            $hasScore = $item->total_skor_akhir !== null;
+            $rank = $hasScore ? ($item->peringkat ?? ($index + 1)) : '-';
 
             return [
+                'has_score' => $hasScore,
                 'peringkat' => $rank,
-                'is_top3' => $rank <= 3,
+                'is_top3' => $hasScore && $rank <= 3,
                 'nomor_gantangan' => 'G-'.str_pad($item->nomor_gantangan, 2, '0', STR_PAD_LEFT),
                 'nama_burung' => $item->burung->nama_burung ?? '-',
                 'slug_burung' => $item->burung->slug ?? '',
@@ -111,17 +141,25 @@ class PublicController extends Controller
                 'no_ring' => $item->burung->no_ring ?? '-',
                 'pemilik' => $item->user->name ?? '-',
                 'pemilik_id' => $item->user->id ?? 0,
-                'rata_visual' => number_format((float) ($item->rata_visual ?? 0), 2),
-                'rata_audio' => number_format((float) ($item->rata_audio ?? 0), 2),
-                'total_skor_akhir' => number_format((float) ($item->total_skor_akhir ?? 0), 2),
+                'rata_visual' => $hasScore ? number_format((float) $item->rata_visual, 2) : '-',
+                'rata_audio' => $hasScore ? number_format((float) $item->rata_audio, 2) : '-',
+                'total_skor_akhir' => $hasScore ? number_format((float) $item->total_skor_akhir, 2) : 'Belum Dinilai',
                 'profile_url' => route('burung.profile', $item->burung->slug ?? ''),
             ];
         });
+
+        $selectedKategori->loadMissing('event');
+        $totalTerdaftar = $selectedKategori->pendaftarans()->where('status_pembayaran', 'verified')->count();
 
         return response()->json([
             'status' => 'success',
             'kategori_id' => $selectedKategori->id,
             'kategori_nama' => $selectedKategori->nama_kategori,
+            'jenis_burung' => $selectedKategori->jenis_burung ?? 'Murai Batu',
+            'event_nama' => $selectedKategori->event->nama_event ?? '-',
+            'kuota' => $selectedKategori->kuota,
+            'total_terdaftar' => $totalTerdaftar,
+            'jam_mulai' => $selectedKategori->jam_mulai ?? '08:00',
             'status_lomba' => $selectedKategori->status_lomba,
             'leaderboard' => $data,
             'updated_at' => now()->format('H:i:s').' WIB',

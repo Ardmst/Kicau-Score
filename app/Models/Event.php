@@ -30,7 +30,9 @@ class Event extends Model
 
     public function kategoriLombas(): HasMany
     {
-        return $this->hasMany(KategoriLomba::class);
+        return $this->hasMany(KategoriLomba::class)
+            ->orderBy('jam_mulai', 'asc')
+            ->orderBy('id', 'asc');
     }
 
     public function pendaftarans(): HasManyThrough

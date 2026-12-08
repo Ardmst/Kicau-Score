@@ -10,621 +10,521 @@ use App\Models\Penilaian;
 use App\Models\User;
 use App\Services\ScoringEngineService;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
 class DatabaseSeeder extends Seeder
 {
     /**
-     * Seed the application's database with complete realistic dummy data:
+     * Seed the application's database with realistic Solo Raya contest data:
      * - 2 Admins (ADM-001, ADM-002)
      * - 10 Dewan Juri (JUR-001 .. JUR-010)
-     * - 40 Peserta (PST-001 .. PST-040) dengan minimal 2 burung per peserta (~90 burung)
-     * - 4 Events (1 Finished, 1 Ongoing Hari Ini, 2 Upcoming)
-     * - Pendaftaran, gantangan, penilaian juri, dan skor terkunci
+     * - 60 Peserta (PST-001 .. PST-060)
+     * - Aturan ketat: 1 user maks 1 burung per kategori, semua nama burung unik di tiap kategori
+     * - Penilaian realistis kelipatan 0.5 (mis. 92, 92.5, 93, 94.5)
+     * - 5 Events di Area Solo Raya (Finished, Ongoing, Fresh Ongoing, 2 Upcoming)
      */
     public function run(): void
     {
-        $passwordHash = Hash::make('password');
-        $scoringService = new ScoringEngineService;
+        DB::transaction(function () {
+            $passwordHash = Hash::make('password');
+            $scoringService = new ScoringEngineService;
 
-        // =========================================================================
-        // 1. ADMINS (2 User)
-        // =========================================================================
-        $admin1 = User::firstOrCreate(['email' => 'admin@kicauscore.com'], [
-            'kode_id' => 'ADM-001',
-            'name' => 'Administrator KicauScore',
-            'phone' => '081234567890',
-            'password' => $passwordHash,
-            'role' => 'admin',
-        ]);
-
-        $admin2 = User::firstOrCreate(['email' => 'panitia@kicauscore.com'], [
-            'kode_id' => 'ADM-002',
-            'name' => 'Panitia & Operator Lapangan',
-            'phone' => '081234567891',
-            'password' => $passwordHash,
-            'role' => 'admin',
-        ]);
-
-        // =========================================================================
-        // 2. DEWAN JURI (10 User)
-        // =========================================================================
-        $juriData = [
-            ['kode_id' => 'JUR-001', 'name' => 'Budi Santoso', 'email' => 'juri1@kicauscore.com', 'phone' => '081298765431'],
-            ['kode_id' => 'JUR-002', 'name' => 'Hendra Wijaya', 'email' => 'juri2@kicauscore.com', 'phone' => '081298765432'],
-            ['kode_id' => 'JUR-003', 'name' => 'Agus Pratama', 'email' => 'juri3@kicauscore.com', 'phone' => '081298765433'],
-            ['kode_id' => 'JUR-004', 'name' => 'Slamet Riyadi', 'email' => 'juri4@kicauscore.com', 'phone' => '081298765434'],
-            ['kode_id' => 'JUR-005', 'name' => 'Joko Susilo', 'email' => 'juri5@kicauscore.com', 'phone' => '081298765435'],
-            ['kode_id' => 'JUR-006', 'name' => 'Eko Wahyudi', 'email' => 'juri6@kicauscore.com', 'phone' => '081298765436'],
-            ['kode_id' => 'JUR-007', 'name' => 'Dedi Kurniawan', 'email' => 'juri7@kicauscore.com', 'phone' => '081298765437'],
-            ['kode_id' => 'JUR-008', 'name' => 'Wahyu Hidayat', 'email' => 'juri8@kicauscore.com', 'phone' => '081298765438'],
-            ['kode_id' => 'JUR-009', 'name' => 'Arif Budiman', 'email' => 'juri9@kicauscore.com', 'phone' => '081298765439'],
-            ['kode_id' => 'JUR-010', 'name' => 'Bambang Setiawan', 'email' => 'juri10@kicauscore.com', 'phone' => '081298765440'],
-        ];
-
-        $juris = [];
-        foreach ($juriData as $jd) {
-            $juris[] = User::firstOrCreate(['email' => $jd['email']], [
-                'kode_id' => $jd['kode_id'],
-                'name' => $jd['name'],
-                'phone' => $jd['phone'],
+            // =====================================================================
+            // 1. ADMINS (2 User)
+            // =====================================================================
+            User::firstOrCreate(['email' => 'admin@kicauscore.com'], [
+                'kode_id' => 'ADM-001',
+                'name' => 'Administrator KicauScore',
+                'phone' => '081234567890',
                 'password' => $passwordHash,
-                'role' => 'juri',
+                'role' => 'admin',
             ]);
-        }
 
-        // =========================================================================
-        // 3. PESERTA (40 User) & BURUNG (Minimal 2 per peserta)
-        // =========================================================================
-        $pesertaNames = [
-            'Ahmad Fauzi', 'Bambang Sutrisno', 'Hendra Gunawan', 'Dimas Prasetyo', 'Rizky Ramadhan',
-            'Fajar Nugroho', 'Bayu Setiawan', 'Aditya Pratama', 'Ilham Hidayat', 'Teguh Wibowo',
-            'Wahyu Utomo', 'Danang Kurniawan', 'Rian Saputra', 'Arif Rahman', 'Galih Permana',
-            'Bagus Pamungkas', 'Indra Lesmana', 'Yoga Pratama', 'Faisal Akbar', 'Doni Prasetya',
-            'Sigit Purnomo', 'Gilang Ramadhan', 'Radit Kusuma', 'Irfan Hakim', 'Sandy Firmansyah',
-            'Deni Iskandar', 'Aldi Maulana', 'Lukman Hakim', 'Yudi Hermawan', 'Agus Salim',
-            'Hendri Syahputra', 'Farhan Fauzan', 'Kevin Sanjaya', 'Tommy Sugiarto', 'Dian Anggoro',
-            'Satria Wibisono', 'Reza Pahlevi', 'Aris Munandar', 'Rahmat Basuki', 'Firman Utina',
-        ];
-
-        $pesertas = [];
-        $allBurungs = [];
-
-        $birdTemplates = [
-            ['name' => 'Samurai X', 'jenis' => 'Murai Batu', 'prefix' => 'BNR-SLO', 'desc' => 'Gaya tarung sujud agresif, tembakan cililin & kenari rapat.'],
-            ['name' => 'Halilintar', 'jenis' => 'Murai Batu', 'prefix' => 'PBI-JTG', 'desc' => 'Volume tembus kristal, durasi kerja 10 menit stabil.'],
-            ['name' => 'Raja Laut', 'jenis' => 'Murai Batu', 'prefix' => 'RGN-JKT', 'desc' => 'Fisik tegap gagah ekor lentur, variasi materi greja tarung.'],
-            ['name' => 'Badai Selatan', 'jenis' => 'Murai Batu', 'prefix' => 'ORIQ-BDG', 'desc' => 'Tembakan pedas cililin, kapas tembak, durasi panjang.'],
-            ['name' => 'Siluman Kera', 'jenis' => 'Murai Batu', 'prefix' => 'BNR-SBY', 'desc' => 'Gaya ngeplay buka sayap, rol rapat speed rapat.'],
-            ['name' => 'Panglima', 'jenis' => 'Murai Batu', 'prefix' => 'PBI-DIY', 'desc' => 'Suara lantang menggelegar, variasi lovebird dan jenggot.'],
-            ['name' => 'Dewa Ruci', 'jenis' => 'Murai Batu', 'prefix' => 'RGN-SMG', 'desc' => 'Show mewah sujud sampai bawah tangkringan.'],
-            ['name' => 'Black Pearl', 'jenis' => 'Murai Batu', 'prefix' => 'BNR-SMG', 'desc' => 'Mental tarung tangguh tidak pernah kendor.'],
-            ['name' => 'Krakatau', 'jenis' => 'Murai Batu', 'prefix' => 'ORIQ-CRB', 'desc' => 'Lagu kenarian kristal disambung suara tembakan tajam.'],
-            ['name' => 'Petir', 'jenis' => 'Murai Batu', 'prefix' => 'PBI-JTM', 'desc' => 'Stamina prima di gantangan panas terik.'],
-
-            ['name' => 'Bimasakti', 'jenis' => 'Cucak Ijo', 'prefix' => 'CI-DIY', 'desc' => 'Ngentrok jambul istimewa, rol lagu tajam.'],
-            ['name' => 'Green Monster', 'jenis' => 'Cucak Ijo', 'prefix' => 'CI-SLO', 'desc' => 'Bongkar isian tengkek buto dan cucak jenggot.'],
-            ['name' => 'Zamrud Khatulistiwa', 'jenis' => 'Cucak Ijo', 'prefix' => 'CI-SBY', 'desc' => 'Gaya hiper getar ekor, durasi nyaris tanpa jeda.'],
-            ['name' => 'Hulk Mania', 'jenis' => 'Cucak Ijo', 'prefix' => 'CI-KLT', 'desc' => 'Volume dahsyat, tembakan walang krek rapat.'],
-            ['name' => 'Super Green', 'jenis' => 'Cucak Ijo', 'prefix' => 'CI-BDG', 'desc' => 'Irama lagu harmonis, jeda sangat tipis.'],
-            ['name' => 'Raja Jamtrok', 'jenis' => 'Cucak Ijo', 'prefix' => 'CI-JKT', 'desc' => 'Ngentrok dari awal digantang sampai bendera koncer.'],
-
-            ['name' => 'Pendekar Hitam', 'jenis' => 'Kacer', 'prefix' => 'KC-SLO', 'desc' => 'Buka ekor ngobra full 360 derajat, roll speed mewah.'],
-            ['name' => 'Black Diamond', 'jenis' => 'Kacer', 'prefix' => 'KC-JTG', 'desc' => 'Materi sirpu, prenjak gunung, tembakan tajam menusuk.'],
-            ['name' => 'Pangeran Hitam', 'jenis' => 'Kacer', 'prefix' => 'KC-DIY', 'desc' => 'Speed rapat ngobra stabil tangkringan anteng.'],
-            ['name' => 'Satria Bergitar', 'jenis' => 'Kacer', 'prefix' => 'KC-SBY', 'desc' => 'Irama lagu mewah, volume terdengar jelas hingga luar arena.'],
-            ['name' => 'Singo Edan', 'jenis' => 'Kacer', 'prefix' => 'KC-MLG', 'desc' => 'Tarung ngotot tidak gembung, performa luar biasa.'],
-
-            ['name' => 'Golden Boy', 'jenis' => 'Lovebird', 'prefix' => 'LB-SOLO', 'desc' => 'Ngekek panjang konslet menit awal hingga akhir.'],
-            ['name' => 'Ratu Ngepet', 'jenis' => 'Lovebird', 'prefix' => 'LB-JTG', 'desc' => 'Durasi 2 menit up konslet lemes tanpa henti.'],
-            ['name' => 'Bella Vista', 'jenis' => 'Lovebird', 'prefix' => 'LB-DIY', 'desc' => 'Ngekek fighter tembus lapangan, volume keras.'],
-            ['name' => 'Super Sonic', 'jenis' => 'Lovebird', 'prefix' => 'LB-SBY', 'desc' => 'Jeda rapat 3 detik langsung sambung ngekek.'],
-
-            ['name' => 'Ken Arok', 'jenis' => 'Kenari', 'prefix' => 'KN-KLT', 'desc' => 'Cengkok meliuk mewah, buka paruh lebar spasi rapi.'],
-            ['name' => 'Yellow Star', 'jenis' => 'Kenari', 'prefix' => 'KN-SLO', 'desc' => 'Durasi rol 45 detik nonstop, volume kristal.'],
-            ['name' => 'Bintang Kejora', 'jenis' => 'Kenari', 'prefix' => 'KN-DIY', 'desc' => 'Gaya wiper goyang kanan kiri nagen.'],
-
-            ['name' => 'Dewa Mabuk', 'jenis' => 'Anis Merah', 'prefix' => 'AM-BALI', 'desc' => 'Teler rebah mentok kiri kanan pules istimewa.'],
-            ['name' => 'Red Dragon', 'jenis' => 'Anis Merah', 'prefix' => 'AM-JTG', 'desc' => 'Teler doyong geser tangkringan irama merdu.'],
-
-            ['name' => 'Raja Hutan', 'jenis' => 'Cendet', 'prefix' => 'CD-MDN', 'desc' => 'Gaya tegak angka 1, rol tembak gereja tarung & kunti.'],
-            ['name' => 'Alap-Alap', 'jenis' => 'Branjangan', 'prefix' => 'BJ-JTG', 'desc' => 'Hovering kepak sayap sembari bongkar isian.'],
-        ];
-
-        $birdTemplateIndex = 0;
-        $totalTemplates = count($birdTemplates);
-
-        for ($i = 0; $i < 40; $i++) {
-            $num = $i + 1;
-            $kodeId = sprintf('PST-%03d', $num);
-            $name = $pesertaNames[$i];
-            $email = sprintf('peserta%d@kicauscore.com', $num);
-            $phone = sprintf('08130000%04d', $num);
-
-            $peserta = User::firstOrCreate(['email' => $email], [
-                'kode_id' => $kodeId,
-                'name' => $name,
-                'phone' => $phone,
+            User::firstOrCreate(['email' => 'panitia@kicauscore.com'], [
+                'kode_id' => 'ADM-002',
+                'name' => 'Panitia & Operator Lapangan',
+                'phone' => '081234567891',
                 'password' => $passwordHash,
-                'role' => 'peserta',
-            ]);
-            $pesertas[] = $peserta;
-
-            // Setiap peserta memiliki minimal 2 burung (peserta ke-1 s/d 10 punya 3 burung)
-            $birdsCount = ($i < 10) ? 3 : 2;
-
-            for ($b = 0; $b < $birdsCount; $b++) {
-                $tpl = $birdTemplates[$birdTemplateIndex % $totalTemplates];
-                $birdTemplateIndex++;
-
-                $birdName = $tpl['name'].' ('.$peserta->name.')';
-                $slug = Str::slug($birdName.'-'.$peserta->id.'-'.$b);
-                $ringNo = $tpl['prefix'].'-'.rand(100, 999);
-
-                $burung = Burung::firstOrCreate(['slug' => $slug], [
-                    'user_id' => $peserta->id,
-                    'nama_burung' => $tpl['name'],
-                    'jenis_burung' => $tpl['jenis'],
-                    'no_ring' => $ringNo,
-                    'catatan' => $tpl['desc'],
-                ]);
-
-                $allBurungs[] = [
-                    'burung' => $burung,
-                    'user' => $peserta,
-                    'jenis' => $tpl['jenis'],
-                ];
-            }
-        }
-
-        // =========================================================================
-        // 4. EVENTS (4 Master Events)
-        // =========================================================================
-
-        // -------------------------------------------------------------------------
-        // EVENT 1 (FINISHED): Piala Raja Mangkunegaran 2026
-        // -------------------------------------------------------------------------
-        $event1 = Event::firstOrCreate(['nama_event' => 'Piala Raja Mangkunegaran 2026'], [
-            'tanggal' => now()->subDays(3)->toDateString(),
-            'jam_mulai' => '08:00',
-            'jam_selesai' => '17:00',
-            'lokasi' => 'Taman Balekambang, Surakarta',
-            'deskripsi' => 'Kejuaraan Akbar Kicaumania Mangkunegaran • Kompetisi Resmi Berstandar PBI & BnR dengan Hadiah Utama Mobil & Trophy Mahkota Emas.',
-            'status' => 'finished',
-        ]);
-
-        $ev1KatMurai = KategoriLomba::firstOrCreate([
-            'event_id' => $event1->id,
-            'slug' => 'murai-batu-ring-presiden',
-        ], [
-            'nama_kategori' => 'Murai Batu Ring Presiden',
-            'jenis_burung' => 'Murai Batu',
-            'biaya' => 500000,
-            'kuota' => 36,
-            'jam_mulai' => '08:30',
-            'jam_selesai' => '10:30',
-            'status_lomba' => 'finished',
-        ]);
-        $ev1KatMurai->juris()->sync([$juris[0]->id, $juris[1]->id, $juris[2]->id, $juris[3]->id]);
-
-        $ev1KatCucak = KategoriLomba::firstOrCreate([
-            'event_id' => $event1->id,
-            'slug' => 'cucak-ijo-mangkunegaran',
-        ], [
-            'nama_kategori' => 'Cucak Ijo Mangkunegaran',
-            'jenis_burung' => 'Cucak Ijo',
-            'biaya' => 250000,
-            'kuota' => 36,
-            'jam_mulai' => '10:30',
-            'jam_selesai' => '12:00',
-            'status_lomba' => 'finished',
-        ]);
-        $ev1KatCucak->juris()->sync([$juris[1]->id, $juris[3]->id, $juris[5]->id]);
-
-        $ev1KatKacer = KategoriLomba::firstOrCreate([
-            'event_id' => $event1->id,
-            'slug' => 'kacer-adipati',
-        ], [
-            'nama_kategori' => 'Kacer Adipati',
-            'jenis_burung' => 'Kacer',
-            'biaya' => 200000,
-            'kuota' => 36,
-            'jam_mulai' => '13:00',
-            'jam_selesai' => '14:30',
-            'status_lomba' => 'finished',
-        ]);
-        $ev1KatKacer->juris()->sync([$juris[0]->id, $juris[2]->id, $juris[4]->id]);
-
-        // Isi Pendaftaran & Nilai Terkunci untuk Event 1 Murai Batu
-        $muraiBurungs = array_values(array_filter($allBurungs, fn ($b) => $b['jenis'] === 'Murai Batu'));
-        $cucakBurungs = array_values(array_filter($allBurungs, fn ($b) => $b['jenis'] === 'Cucak Ijo'));
-        $kacerBurungs = array_values(array_filter($allBurungs, fn ($b) => $b['jenis'] === 'Kacer'));
-
-        for ($k = 0; $k < 10; $k++) {
-            if (! isset($muraiBurungs[$k])) {
-                break;
-            }
-            $bItem = $muraiBurungs[$k];
-            $p = Pendaftaran::firstOrCreate([
-                'kategori_lomba_id' => $ev1KatMurai->id,
-                'burung_id' => $bItem['burung']->id,
-            ], [
-                'user_id' => $bItem['user']->id,
-                'nomor_gantangan' => $k + 1,
-                'metode_pembayaran' => 'transfer',
-                'status_pembayaran' => 'verified',
-                'bukti_pembayaran' => 'bukti_piala_raja_'.($k + 1).'.jpg',
+                'role' => 'admin',
             ]);
 
-            // Nilai juri 1..4
-            $baseVis = 90 - ($k * 1.5) + rand(-10, 10) / 10;
-            $baseAud = 92 - ($k * 1.5) + rand(-10, 10) / 10;
-            foreach ([$juris[0], $juris[1], $juris[2], $juris[3]] as $juri) {
-                $v = max(75, min(99, $baseVis + (rand(-10, 10) / 10)));
-                $a = max(75, min(99, $baseAud + (rand(-10, 10) / 10)));
-                Penilaian::firstOrCreate(['pendaftaran_id' => $p->id, 'juri_id' => $juri->id], [
-                    'skor_visual' => $v,
-                    'skor_audio' => $a,
-                    'total_skor_juri' => $v + $a,
-                    'catatan' => 'Performa stabil di kelas Ring Presiden.',
-                    'status_validasi' => 'validated',
+            // =====================================================================
+            // 2. DEWAN JURI (10 User)
+            // =====================================================================
+            $juriData = [
+                ['kode_id' => 'JUR-001', 'name' => 'Budi Santoso', 'email' => 'juri1@kicauscore.com', 'phone' => '081298765431'],
+                ['kode_id' => 'JUR-002', 'name' => 'Hendra Wijaya', 'email' => 'juri2@kicauscore.com', 'phone' => '081298765432'],
+                ['kode_id' => 'JUR-003', 'name' => 'Agus Pratama', 'email' => 'juri3@kicauscore.com', 'phone' => '081298765433'],
+                ['kode_id' => 'JUR-004', 'name' => 'Slamet Riyadi', 'email' => 'juri4@kicauscore.com', 'phone' => '081298765434'],
+                ['kode_id' => 'JUR-005', 'name' => 'Joko Susilo', 'email' => 'juri5@kicauscore.com', 'phone' => '081298765435'],
+                ['kode_id' => 'JUR-006', 'name' => 'Eko Wahyudi', 'email' => 'juri6@kicauscore.com', 'phone' => '081298765436'],
+                ['kode_id' => 'JUR-007', 'name' => 'Dedi Kurniawan', 'email' => 'juri7@kicauscore.com', 'phone' => '081298765437'],
+                ['kode_id' => 'JUR-008', 'name' => 'Wahyu Hidayat', 'email' => 'juri8@kicauscore.com', 'phone' => '081298765438'],
+                ['kode_id' => 'JUR-009', 'name' => 'Arif Budiman', 'email' => 'juri9@kicauscore.com', 'phone' => '081298765439'],
+                ['kode_id' => 'JUR-010', 'name' => 'Bambang Setiawan', 'email' => 'juri10@kicauscore.com', 'phone' => '081298765440'],
+            ];
+
+            $juris = [];
+            foreach ($juriData as $jd) {
+                $juris[] = User::firstOrCreate(['email' => $jd['email']], [
+                    'kode_id' => $jd['kode_id'],
+                    'name' => $jd['name'],
+                    'phone' => $jd['phone'],
+                    'password' => $passwordHash,
+                    'role' => 'juri',
                 ]);
             }
-        }
-        $scoringService->validasiDanKunciKategori($ev1KatMurai->id, 'finished');
 
-        // Pendaftaran & Nilai untuk Cucak Ijo Event 1
-        for ($k = 0; $k < 8; $k++) {
-            if (! isset($cucakBurungs[$k])) {
-                break;
-            }
-            $bItem = $cucakBurungs[$k];
-            $p = Pendaftaran::firstOrCreate([
-                'kategori_lomba_id' => $ev1KatCucak->id,
-                'burung_id' => $bItem['burung']->id,
-            ], [
-                'user_id' => $bItem['user']->id,
-                'nomor_gantangan' => $k + 1,
-                'metode_pembayaran' => 'transfer',
-                'status_pembayaran' => 'verified',
-            ]);
-            foreach ([$juris[1], $juris[3], $juris[5]] as $juri) {
-                $v = 88 + rand(0, 8);
-                $a = 89 + rand(0, 8);
-                Penilaian::firstOrCreate(['pendaftaran_id' => $p->id, 'juri_id' => $juri->id], [
-                    'skor_visual' => $v,
-                    'skor_audio' => $a,
-                    'total_skor_juri' => $v + $a,
-                    'status_validasi' => 'validated',
+            // =====================================================================
+            // 3. PESERTA (60 User) & BURUNG UNIK
+            // =====================================================================
+            $pesertaNames = [
+                'Ahmad Fauzi', 'Bambang Sutrisno', 'Hendra Gunawan', 'Dimas Prasetyo', 'Rizky Ramadhan',
+                'Fajar Nugroho', 'Bayu Setiawan', 'Aditya Pratama', 'Ilham Hidayat', 'Teguh Wibowo',
+                'Wahyu Utomo', 'Danang Kurniawan', 'Rian Saputra', 'Arif Rahman', 'Galih Permana',
+                'Bagus Pamungkas', 'Indra Lesmana', 'Yoga Pratama', 'Faisal Akbar', 'Doni Prasetya',
+                'Sigit Purnomo', 'Gilang Ramadhan', 'Radit Kusuma', 'Irfan Hakim', 'Sandy Firmansyah',
+                'Deni Iskandar', 'Aldi Maulana', 'Lukman Hakim', 'Yudi Hermawan', 'Agus Salim',
+                'Hendri Syahputra', 'Farhan Fauzan', 'Kevin Sanjaya', 'Tommy Sugiarto', 'Dian Anggoro',
+                'Satria Wibisono', 'Reza Pahlevi', 'Aris Munandar', 'Rahmat Basuki', 'Firman Utina',
+                'Bagas Kara', 'Candra Wijaya', 'Darmawan Putra', 'Eka Saputra', 'Feri Irawan',
+                'Guntur Soekarno', 'Hadi Pranoto', 'Imam Syafii', 'Jihan Pratama', 'Kurnia Sandi',
+                'Lutfi Hakim', 'Maulana Malik', 'Naufal Azhar', 'Oki Setiawan', 'Pandu Winata',
+                'Qomarul Huda', 'Rendra Kusuma', 'Surya Saputra', 'Taufik Hidayat', 'Umar Bakri',
+            ];
+
+            $baseNames = [
+                'Samurai', 'Halilintar', 'Raja Laut', 'Badai Selatan', 'Siluman Kera',
+                'Panglima', 'Dewa Ruci', 'Black Pearl', 'Krakatau', 'Petir',
+                'Bimasakti', 'Green Monster', 'Zamrud', 'Hulk Mania', 'Super Green',
+                'Raja Jamtrok', 'Topeng Ijo', 'Garuda Hijau', 'Pendekar Hitam', 'Black Diamond',
+                'Pangeran Hitam', 'Satria Bergitar', 'Singo Edan', 'Golden Boy', 'Ratu Ngepet',
+                'Bella Vista', 'Super Sonic', 'Ken Arok', 'Yellow Star', 'Bintang Kejora',
+                'Dewa Mabuk', 'Red Dragon', 'Rajawali Emas', 'Gatotkaca', 'Werkudara',
+                'Arjuna', 'Nakula', 'Sadewa', 'Krisna', 'Wisanggeni',
+                'Jayabaya', 'Ronggolawe', 'Senopati', 'Adipati', 'Singo Barong',
+                'Macan Putih', 'Elang Jawa', 'Rajawali', 'Cakra Buana', 'Sangkuriang',
+                'Mahadewa', 'Nusantara', 'Pusaka', 'Bintang Timur', 'Naga Sakti',
+                'Jaguar', 'Phoenix', 'Cobra', 'Pegasus', 'Titan',
+            ];
+
+            $suffixes = [
+                '', ' Junior', ' Solo', ' Sakti', ' Kencana',
+                ' Mas', ' Muda', ' Putra', ' Raya', ' Agung',
+                ' Pratama', ' Jaya', ' Mandala', ' Perkasa', ' Utama',
+                ' Nusantara', ' Mataram', ' Surakarta', ' Sejati', ' Mutiara',
+            ];
+
+            $ringPrefix = [
+                'Murai Batu' => 'BNR-SLO',
+                'Cucak Ijo' => 'CI-SLO',
+                'Kacer' => 'KC-JTG',
+                'Lovebird' => 'LB-SLO',
+                'Kenari' => 'KN-KLT',
+                'Anis Merah' => 'AM-JTG',
+                'Branjangan' => 'BJ-SLO',
+            ];
+
+            $catatanPool = [
+                'Murai Batu' => 'Gaya tarung sujud agresif, tembakan cililin & kenari rapat.',
+                'Cucak Ijo' => 'Ngentrok jambul istimewa, rol lagu tajam tanpa jeda.',
+                'Kacer' => 'Buka ekor ngobra stabil, speed rapat tembakan gereja tarung.',
+                'Lovebird' => 'Ngekek panjang konslet dari awal hingga akhir sesi.',
+                'Kenari' => 'Cengkok meliuk mewah, volume kristal durasi 45 detik.',
+                'Anis Merah' => 'Teler rebah mentok kiri kanan pules istimewa.',
+                'Branjangan' => 'Hovering kepak sayap sembari bongkar isian.',
+            ];
+
+            $poolBySpecies = [
+                'Murai Batu' => [],
+                'Cucak Ijo' => [],
+                'Kacer' => [],
+                'Lovebird' => [],
+                'Kenari' => [],
+                'Anis Merah' => [],
+                'Branjangan' => [],
+            ];
+
+            $birdCounter = 0;
+            $makeUniqueBirdName = function (string $species) use (&$birdCounter, $baseNames, $suffixes) {
+                $idx = $birdCounter++;
+                $base = $baseNames[$idx % count($baseNames)];
+                $suf = $suffixes[intdiv($idx, count($baseNames)) % count($suffixes)];
+                return "{$base}{$suf}";
+            };
+
+            // Setiap peserta dapat: 3 Murai Batu, 3 Cucak Ijo, 3 Kacer, 2 Lovebird, 2 Kenari, 1 (Anis/Branjangan)
+            $speciesPlan = [
+                'Murai Batu', 'Murai Batu', 'Murai Batu',
+                'Cucak Ijo', 'Cucak Ijo', 'Cucak Ijo',
+                'Kacer', 'Kacer', 'Kacer',
+                'Lovebird', 'Lovebird',
+                'Kenari', 'Kenari',
+            ];
+
+            for ($i = 0; $i < 60; $i++) {
+                $num = $i + 1;
+                $peserta = User::create([
+                    'kode_id' => sprintf('PST-%03d', $num),
+                    'name' => $pesertaNames[$i],
+                    'email' => sprintf('peserta%d@kicauscore.com', $num),
+                    'phone' => sprintf('08130000%04d', $num),
+                    'password' => $passwordHash,
+                    'role' => 'peserta',
                 ]);
+
+                $typesForPeserta = array_merge($speciesPlan, [($i % 2 === 0) ? 'Anis Merah' : 'Branjangan']);
+
+                foreach ($typesForPeserta as $bIdx => $jenis) {
+                    $birdName = $makeUniqueBirdName($jenis);
+                    $slug = Str::slug($birdName.'-'.$peserta->kode_id.'-'.$bIdx);
+
+                    $burung = Burung::create([
+                        'user_id' => $peserta->id,
+                        'nama_burung' => $birdName,
+                        'slug' => $slug,
+                        'jenis_burung' => $jenis,
+                        'no_ring' => $ringPrefix[$jenis].'-'.str_pad(($i * 15) + $bIdx + 101, 3, '0', STR_PAD_LEFT),
+                        'catatan' => $catatanPool[$jenis],
+                    ]);
+
+                    // Sisakan 2 burung milik Peserta 1 (index 11 & 12) agar bisa demo Daftar Lomba secara live
+                    if ($i === 0 && $bIdx >= 11 && $bIdx <= 12) {
+                        continue;
+                    }
+
+                    $poolBySpecies[$jenis][] = [
+                        'burung' => $burung,
+                        'user' => $peserta,
+                    ];
+                }
             }
-        }
-        $scoringService->validasiDanKunciKategori($ev1KatCucak->id, 'finished');
 
-        // -------------------------------------------------------------------------
-        // EVENT 2 (ONGOING HARI INI): Kicau Nusantara Cup 2026
-        // -------------------------------------------------------------------------
-        $event2 = Event::firstOrCreate(['nama_event' => 'Kicau Nusantara Cup 2026'], [
-            'tanggal' => now()->toDateString(),
-            'jam_mulai' => '08:30',
-            'jam_selesai' => '17:30',
-            'lokasi' => 'Arena Gantangan Alun-Alun, Solo',
-            'deskripsi' => 'Kejuaraan Nasional Burung Berkicau Tingkat Master • Penilaian Algoritmik Multi-Juri Berstandar PBI & BnR.',
-            'status' => 'active',
-        ]);
+            // Helper: Daftarkan N burung dari N user BERBEDA & nama burung BERBEDA (diacak agar realistis)
+            // Nilai juri kelipatan 0.5 dengan rata-rata bersih (.00 atau .50) dan peringkat acak antar gantangan
+            $seedRegistrations = function (KategoriLomba $kat, string $jenis, int $count, array $assignedJuris, string $mode, bool $recycleFinished = false) use (&$poolBySpecies, $scoringService) {
+                shuffle($poolBySpecies[$jenis]);
 
-        // Kategori 1: Murai Batu VIP 36G (ONGOING - LIVE PENILAIAN)
-        $ev2KatMurai = KategoriLomba::firstOrCreate([
-            'event_id' => $event2->id,
-            'slug' => 'murai-batu-vip-36g',
-        ], [
-            'nama_kategori' => 'Murai Batu VIP 36G',
-            'jenis_burung' => 'Murai Batu',
-            'biaya' => 350000,
-            'kuota' => 36,
-            'jam_mulai' => '08:30',
-            'jam_selesai' => '11:00',
-            'status_lomba' => 'ongoing',
-        ]);
-        $ev2KatMurai->juris()->sync([$juris[0]->id, $juris[1]->id, $juris[2]->id]);
+                $selected = [];
+                $usedUsers = [];
+                $usedNames = [];
 
-        // Kategori 2: Cucak Ijo Super B (ONGOING)
-        $ev2KatCucak = KategoriLomba::firstOrCreate([
-            'event_id' => $event2->id,
-            'slug' => 'cucak-ijo-super-b',
-        ], [
-            'nama_kategori' => 'Cucak Ijo Super B',
-            'jenis_burung' => 'Cucak Ijo',
-            'biaya' => 200000,
-            'kuota' => 36,
-            'jam_mulai' => '11:00',
-            'jam_selesai' => '13:00',
-            'status_lomba' => 'ongoing',
-        ]);
-        $ev2KatCucak->juris()->sync([$juris[3]->id, $juris[4]->id, $juris[5]->id]);
+                foreach ($poolBySpecies[$jenis] as $key => $item) {
+                    $uid = $item['user']->id;
+                    $bName = $item['burung']->nama_burung;
 
-        // Kategori 3: Kacer Bintang (VALIDASI / TERKUNCI)
-        $ev2KatKacer = KategoriLomba::firstOrCreate([
-            'event_id' => $event2->id,
-            'slug' => 'kacer-bintang',
-        ], [
-            'nama_kategori' => 'Kacer Bintang',
-            'jenis_burung' => 'Kacer',
-            'biaya' => 175000,
-            'kuota' => 36,
-            'jam_mulai' => '13:00',
-            'jam_selesai' => '14:30',
-            'status_lomba' => 'validasi',
-        ]);
-        $ev2KatKacer->juris()->sync([$juris[0]->id, $juris[2]->id, $juris[4]->id]);
+                    if (isset($usedUsers[$uid]) || isset($usedNames[$bName])) {
+                        continue;
+                    }
 
-        // Kategori 4: Lovebird Champion A (UPCOMING SORE)
-        $ev2KatLovebird = KategoriLomba::firstOrCreate([
-            'event_id' => $event2->id,
-            'slug' => 'lovebird-champion-a',
-        ], [
-            'nama_kategori' => 'Lovebird Champion A',
-            'jenis_burung' => 'Lovebird',
-            'biaya' => 150000,
-            'kuota' => 36,
-            'jam_mulai' => '15:00',
-            'jam_selesai' => '16:30',
-            'status_lomba' => 'upcoming',
-        ]);
-        $ev2KatLovebird->juris()->sync([$juris[6]->id, $juris[7]->id, $juris[8]->id]);
+                    $selected[] = $item;
+                    $usedUsers[$uid] = true;
+                    $usedNames[$bName] = true;
+                    unset($poolBySpecies[$jenis][$key]);
 
-        // Kategori 5: Kenari Reguler (UPCOMING SORE)
-        $ev2KatKenari = KategoriLomba::firstOrCreate([
-            'event_id' => $event2->id,
-            'slug' => 'kenari-reguler',
-        ], [
-            'nama_kategori' => 'Kenari Reguler',
-            'jenis_burung' => 'Kenari',
-            'biaya' => 100000,
-            'kuota' => 36,
-            'jam_mulai' => '16:30',
-            'jam_selesai' => '17:30',
-            'status_lomba' => 'upcoming',
-        ]);
-        $ev2KatKenari->juris()->sync([$juris[7]->id, $juris[8]->id, $juris[9]->id]);
+                    if (count($selected) >= $count) {
+                        break;
+                    }
+                }
+                $poolBySpecies[$jenis] = array_values($poolBySpecies[$jenis]);
 
-        // Pendaftaran & Penilaian Live untuk Event 2 Murai Batu (12 Peserta)
-        for ($k = 0; $k < 12; $k++) {
-            $idx = ($k + 10) % count($muraiBurungs);
-            $bItem = $muraiBurungs[$idx];
-            $p = Pendaftaran::firstOrCreate([
-                'kategori_lomba_id' => $ev2KatMurai->id,
-                'burung_id' => $bItem['burung']->id,
-            ], [
-                'user_id' => $bItem['user']->id,
-                'nomor_gantangan' => $k + 1,
-                'metode_pembayaran' => ($k % 2 === 0) ? 'transfer' : 'cash',
-                'status_pembayaran' => 'verified',
-                'bukti_pembayaran' => 'bukti_gantangan_'.($k + 1).'.jpg',
+                // Jika event sudah selesai (lampau), kembalikan separuh burung veteran ke pool agar bisa ikut lomba lagi di event hari ini
+                if ($recycleFinished) {
+                    foreach (array_slice($selected, 0, 20) as $veteran) {
+                        $poolBySpecies[$jenis][] = $veteran;
+                    }
+                }
+
+                // Acak urutan peringkat performa agar Juara 1 tidak selalu G-01 dan pemenang tiap kelas berbeda
+                $perfRanks = range(0, max(0, count($selected) - 1));
+                shuffle($perfRanks);
+
+                $juriCount = count($assignedJuris);
+
+                foreach ($selected as $idx => $item) {
+                    $p = Pendaftaran::create([
+                        'kategori_lomba_id' => $kat->id,
+                        'burung_id' => $item['burung']->id,
+                        'user_id' => $item['user']->id,
+                        'nomor_gantangan' => $idx + 1,
+                        'metode_pembayaran' => ($idx % 3 === 0) ? 'qris' : (($idx % 3 === 1) ? 'transfer' : 'cash'),
+                        'status_pembayaran' => 'verified',
+                        'bukti_pembayaran' => 'bukti_tiket_'.$kat->id.'_'.($idx + 1).'.jpg',
+                    ]);
+
+                    if ($mode === 'finished' || $mode === 'validasi' || $mode === 'ongoing') {
+                        $statusVal = ($mode === 'ongoing') ? 'draft' : 'validated';
+
+                        // Skor dasar acak realistis kelipatan 0.10 (mis. 90.5, 90.8, 90.7, 90.3)
+                        $baseVis = rand(780, 975) / 10;
+                        $baseAud = rand(800, 985) / 10;
+
+                        // Offset seimbang kelipatan 0.10 agar tiap juri & rata-rata tetap bersih (.X0)
+                        $balancedOffsets = match ($juriCount) {
+                            3 => [0.0, 0.2, -0.2],
+                            4 => [0.0, 0.2, -0.2, 0.0],
+                            5 => [0.0, 0.2, -0.2, 0.1, -0.1],
+                            default => array_fill(0, $juriCount, 0.0),
+                        };
+
+                        foreach ($assignedJuris as $jIdx => $juri) {
+                            $offV = $balancedOffsets[$jIdx % count($balancedOffsets)];
+                            $offA = $balancedOffsets[($jIdx + 1) % count($balancedOffsets)];
+
+                            $v = max(75.0, min(99.5, $baseVis + $offV));
+                            $a = max(75.0, min(99.5, $baseAud + $offA));
+
+                            Penilaian::create([
+                                'pendaftaran_id' => $p->id,
+                                'juri_id' => $juri->id,
+                                'skor_visual' => $v,
+                                'skor_audio' => $a,
+                                'total_skor_juri' => $v + $a,
+                                'catatan' => $mode === 'ongoing' ? 'Penilaian live gantangan Solo Raya.' : 'Skor resmi tervalidasi.',
+                                'status_validasi' => $statusVal,
+                            ]);
+                        }
+                    }
+                }
+
+                if ($mode === 'finished' || $mode === 'validasi') {
+                    $scoringService->validasiDanKunciKategori($kat->id, $mode);
+                } elseif ($mode === 'ongoing') {
+                    $scoringService->hitungHasilKategori($kat->id);
+                }
+            };
+
+            // =====================================================================
+            // 4. MASTER EVENTS (5 Events - Semua di Area Solo Raya)
+            // =====================================================================
+
+            // EVENT 1 (SELESAI - 3 Hari Lalu): Taman Balekambang, Surakarta
+            $ev1 = Event::create([
+                'nama_event' => 'Piala Raja Mangkunegaran 2026',
+                'tanggal' => now()->subDays(3)->toDateString(),
+                'jam_mulai' => '08:00',
+                'jam_selesai' => '17:00',
+                'lokasi' => 'Taman Balekambang, Surakarta',
+                'deskripsi' => 'Kejuaraan Akbar Kicaumania Mangkunegaran Solo • Hasil Juara Tervalidasi & Terkunci.',
+                'status' => 'finished',
             ]);
 
-            // Beri nilai juri 1, 2, 3 (live skor)
-            foreach ([$juris[0], $juris[1], $juris[2]] as $juri) {
-                $vis = 88.0 + rand(0, 9);
-                $aud = 90.0 + rand(0, 8);
-                Penilaian::firstOrCreate(['pendaftaran_id' => $p->id, 'juri_id' => $juri->id], [
-                    'skor_visual' => $vis,
-                    'skor_audio' => $aud,
-                    'total_skor_juri' => $vis + $aud,
-                    'catatan' => 'Sesi live gantangan Alun-Alun.',
-                    'status_validasi' => 'draft',
-                ]);
-            }
-        }
-        $scoringService->hitungHasilKategori($ev2KatMurai->id);
-
-        // Pendaftaran Kacer Bintang Event 2 (Terkunci / Validasi)
-        for ($k = 0; $k < 8; $k++) {
-            $idx = $k % count($kacerBurungs);
-            $bItem = $kacerBurungs[$idx];
-            $p = Pendaftaran::firstOrCreate([
-                'kategori_lomba_id' => $ev2KatKacer->id,
-                'burung_id' => $bItem['burung']->id,
-            ], [
-                'user_id' => $bItem['user']->id,
-                'nomor_gantangan' => $k + 1,
-                'metode_pembayaran' => 'transfer',
-                'status_pembayaran' => 'verified',
+            $ev1K1 = KategoriLomba::create([
+                'event_id' => $ev1->id, 'nama_kategori' => 'Murai Batu Ring Presiden', 'jenis_burung' => 'Murai Batu',
+                'slug' => 'murai-batu-ring-presiden', 'biaya' => 500000, 'kuota' => 36, 'jam_mulai' => '08:30', 'jam_selesai' => '10:30', 'status_lomba' => 'finished',
             ]);
-            foreach ([$juris[0], $juris[2], $juris[4]] as $juri) {
-                $vis = 87 + rand(0, 8);
-                $aud = 88 + rand(0, 8);
-                Penilaian::firstOrCreate(['pendaftaran_id' => $p->id, 'juri_id' => $juri->id], [
-                    'skor_visual' => $vis,
-                    'skor_audio' => $aud,
-                    'total_skor_juri' => $vis + $aud,
-                    'status_validasi' => 'validated',
-                ]);
-            }
-        }
-        $scoringService->validasiDanKunciKategori($ev2KatKacer->id, 'validasi');
+            $ev1K1->juris()->sync([$juris[0]->id, $juris[1]->id, $juris[2]->id, $juris[3]->id]);
+            $seedRegistrations($ev1K1, 'Murai Batu', 36, [$juris[0], $juris[1], $juris[2], $juris[3]], 'finished', true);
 
-        // Pendaftaran Lovebird & Kenari (Upcoming)
-        $lovebirdBurungs = array_values(array_filter($allBurungs, fn ($b) => $b['jenis'] === 'Lovebird'));
-        for ($k = 0; $k < min(6, count($lovebirdBurungs)); $k++) {
-            $bItem = $lovebirdBurungs[$k];
-            Pendaftaran::firstOrCreate([
-                'kategori_lomba_id' => $ev2KatLovebird->id,
-                'burung_id' => $bItem['burung']->id,
-            ], [
-                'user_id' => $bItem['user']->id,
-                'nomor_gantangan' => $k + 1,
-                'metode_pembayaran' => 'transfer',
-                'status_pembayaran' => 'verified',
+            $ev1K2 = KategoriLomba::create([
+                'event_id' => $ev1->id, 'nama_kategori' => 'Cucak Ijo Mangkunegaran', 'jenis_burung' => 'Cucak Ijo',
+                'slug' => 'cucak-ijo-mangkunegaran', 'biaya' => 250000, 'kuota' => 36, 'jam_mulai' => '10:30', 'jam_selesai' => '12:30', 'status_lomba' => 'finished',
             ]);
-        }
+            $ev1K2->juris()->sync([$juris[1]->id, $juris[3]->id, $juris[5]->id]);
+            $seedRegistrations($ev1K2, 'Cucak Ijo', 36, [$juris[1], $juris[3], $juris[5]], 'finished', true);
 
-        // -------------------------------------------------------------------------
-        // EVENT 3 (UPCOMING 1): Piala Presiden Kicaumania 2026 (+7 Hari)
-        // -------------------------------------------------------------------------
-        $event3 = Event::firstOrCreate(['nama_event' => 'Piala Presiden Kicaumania 2026'], [
-            'tanggal' => now()->addDays(7)->toDateString(),
-            'jam_mulai' => '08:00',
-            'jam_selesai' => '17:00',
-            'lokasi' => 'Stadion Manahan Open Arena, Solo',
-            'deskripsi' => 'Turnamen Akbar Bergengsi Piala Presiden Kicaumania Se-Jawa Bali 2026 • Tiket Pendaftaran Online Terbuka.',
-            'status' => 'active',
-        ]);
+            $ev1K3 = KategoriLomba::create([
+                'event_id' => $ev1->id, 'nama_kategori' => 'Kacer Adipati', 'jenis_burung' => 'Kacer',
+                'slug' => 'kacer-adipati', 'biaya' => 200000, 'kuota' => 36, 'jam_mulai' => '13:00', 'jam_selesai' => '15:00', 'status_lomba' => 'finished',
+            ]);
+            $ev1K3->juris()->sync([$juris[0]->id, $juris[2]->id, $juris[4]->id]);
+            $seedRegistrations($ev1K3, 'Kacer', 36, [$juris[0], $juris[2], $juris[4]], 'finished', true);
 
-        $ev3KatMurai = KategoriLomba::firstOrCreate([
-            'event_id' => $event3->id,
-            'slug' => 'murai-batu-presiden-super',
-        ], [
-            'nama_kategori' => 'Murai Batu Presiden Super',
-            'jenis_burung' => 'Murai Batu',
-            'biaya' => 500000,
-            'kuota' => 36,
-            'jam_mulai' => '09:00',
-            'jam_selesai' => '11:00',
-            'status_lomba' => 'upcoming',
-        ]);
-        $ev3KatMurai->juris()->sync([$juris[0]->id, $juris[1]->id, $juris[2]->id, $juris[3]->id]);
+            // EVENT 2 (HARI INI - FULL SLOT 36/36, DEMO JAM 13:00): Arena Alun-Alun Kidul, Surakarta
+            $ev2 = Event::create([
+                'nama_event' => 'Kicau Nusantara Cup 2026',
+                'tanggal' => now()->toDateString(),
+                'jam_mulai' => '08:30',
+                'jam_selesai' => '17:30',
+                'lokasi' => 'Arena Gantangan Alun-Alun Kidul, Surakarta',
+                'deskripsi' => 'Kejuaraan Nasional Burung Berkicau Solo Raya • 2 Sesi Pagi Selesai, 1 Sesi Jam 13:00 Sedang Dinilai, 2 Sesi Sore Upcoming.',
+                'status' => 'active',
+            ]);
 
-        $ev3KatCucak = KategoriLomba::firstOrCreate([
-            'event_id' => $event3->id,
-            'slug' => 'cucak-ijo-manahan',
-        ], [
-            'nama_kategori' => 'Cucak Ijo Manahan',
-            'jenis_burung' => 'Cucak Ijo',
-            'biaya' => 250000,
-            'kuota' => 36,
-            'jam_mulai' => '11:00',
-            'jam_selesai' => '12:30',
-            'status_lomba' => 'upcoming',
-        ]);
-        $ev3KatCucak->juris()->sync([$juris[4]->id, $juris[5]->id]);
+            $ev2K1 = KategoriLomba::create([
+                'event_id' => $ev2->id, 'nama_kategori' => 'Murai Batu VIP 36G', 'jenis_burung' => 'Murai Batu',
+                'slug' => 'murai-batu-vip-36g', 'biaya' => 350000, 'kuota' => 36, 'jam_mulai' => '08:30', 'jam_selesai' => '10:30', 'status_lomba' => 'finished',
+            ]);
+            $ev2K1->juris()->sync([$juris[0]->id, $juris[1]->id, $juris[2]->id]);
+            $seedRegistrations($ev2K1, 'Murai Batu', 36, [$juris[0], $juris[1], $juris[2]], 'finished');
 
-        $ev3KatKacer = KategoriLomba::firstOrCreate([
-            'event_id' => $event3->id,
-            'slug' => 'kacer-mataram',
-        ], [
-            'nama_kategori' => 'Kacer Mataram',
-            'jenis_burung' => 'Kacer',
-            'biaya' => 200000,
-            'kuota' => 36,
-            'jam_mulai' => '13:30',
-            'jam_selesai' => '15:00',
-            'status_lomba' => 'upcoming',
-        ]);
-        $ev3KatKacer->juris()->sync([$juris[6]->id, $juris[7]->id]);
+            $ev2K2 = KategoriLomba::create([
+                'event_id' => $ev2->id, 'nama_kategori' => 'Cucak Ijo Super B', 'jenis_burung' => 'Cucak Ijo',
+                'slug' => 'cucak-ijo-super-b', 'biaya' => 200000, 'kuota' => 36, 'jam_mulai' => '10:30', 'jam_selesai' => '12:30', 'status_lomba' => 'finished',
+            ]);
+            $ev2K2->juris()->sync([$juris[3]->id, $juris[4]->id, $juris[5]->id]);
+            $seedRegistrations($ev2K2, 'Cucak Ijo', 36, [$juris[3], $juris[4], $juris[5]], 'finished');
 
-        $ev3KatLovebird = KategoriLomba::firstOrCreate([
-            'event_id' => $event3->id,
-            'slug' => 'lovebird-konslet-mania',
-        ], [
-            'nama_kategori' => 'Lovebird Konslet Mania',
-            'jenis_burung' => 'Lovebird',
-            'biaya' => 150000,
-            'kuota' => 36,
-            'jam_mulai' => '15:00',
-            'jam_selesai' => '16:30',
-            'status_lomba' => 'upcoming',
-        ]);
-        $ev3KatLovebird->juris()->sync([$juris[8]->id, $juris[9]->id]);
+            $ev2K3 = KategoriLomba::create([
+                'event_id' => $ev2->id, 'nama_kategori' => 'Kacer Bintang', 'jenis_burung' => 'Kacer',
+                'slug' => 'kacer-bintang', 'biaya' => 175000, 'kuota' => 36, 'jam_mulai' => '12:45', 'jam_selesai' => '14:30', 'status_lomba' => 'ongoing',
+            ]);
+            $ev2K3->juris()->sync([$juris[0]->id, $juris[1]->id, $juris[2]->id]);
+            $seedRegistrations($ev2K3, 'Kacer', 36, [$juris[0], $juris[1], $juris[2]], 'ongoing');
 
-        // Tambah beberapa pendaftaran status PENDING untuk demo antrian verifikasi Admin
-        for ($pPending = 0; $pPending < 3; $pPending++) {
-            $burungPendingIdx = 22 + $pPending;
-            if (isset($muraiBurungs[$burungPendingIdx])) {
-                $bItem = $muraiBurungs[$burungPendingIdx];
-                Pendaftaran::firstOrCreate([
-                    'kategori_lomba_id' => $ev3KatMurai->id,
+            $ev2K4 = KategoriLomba::create([
+                'event_id' => $ev2->id, 'nama_kategori' => 'Lovebird Champion A', 'jenis_burung' => 'Lovebird',
+                'slug' => 'lovebird-champion-a', 'biaya' => 150000, 'kuota' => 36, 'jam_mulai' => '15:00', 'jam_selesai' => '16:30', 'status_lomba' => 'upcoming',
+            ]);
+            $ev2K4->juris()->sync([$juris[6]->id, $juris[7]->id, $juris[8]->id]);
+            $seedRegistrations($ev2K4, 'Lovebird', 36, [$juris[6], $juris[7], $juris[8]], 'upcoming');
+
+            $ev2K5 = KategoriLomba::create([
+                'event_id' => $ev2->id, 'nama_kategori' => 'Kenari Reguler', 'jenis_burung' => 'Kenari',
+                'slug' => 'kenari-reguler', 'biaya' => 100000, 'kuota' => 36, 'jam_mulai' => '16:30', 'jam_selesai' => '17:30', 'status_lomba' => 'upcoming',
+            ]);
+            $ev2K5->juris()->sync([$juris[7]->id, $juris[8]->id, $juris[9]->id]);
+            $seedRegistrations($ev2K5, 'Kenari', 36, [$juris[7], $juris[8], $juris[9]], 'upcoming');
+
+            // EVENT 3 (FRESH EVENT HARI INI - FULL SLOT 36/36, DEMO JAM 13:00): Gantangan Sriwedari, Surakarta
+            $ev3 = Event::create([
+                'nama_event' => 'Festival Kicau Solo Raya 2026',
+                'tanggal' => now()->toDateString(),
+                'jam_mulai' => '08:30',
+                'jam_selesai' => '17:00',
+                'lokasi' => 'Gantangan Sriwedari Arena, Surakarta',
+                'deskripsi' => 'Festival Bergengsi Kicaumania Solo Raya • Full Slot 36/36 di Semua Kelas.',
+                'status' => 'active',
+            ]);
+
+            $ev3K1 = KategoriLomba::create([
+                'event_id' => $ev3->id, 'nama_kategori' => 'Murai Batu Eksklusif 36G', 'jenis_burung' => 'Murai Batu',
+                'slug' => 'murai-batu-eksklusif-36g', 'biaya' => 400000, 'kuota' => 36, 'jam_mulai' => '08:30', 'jam_selesai' => '10:30', 'status_lomba' => 'finished',
+            ]);
+            $ev3K1->juris()->sync([$juris[0]->id, $juris[1]->id, $juris[2]->id]);
+            $seedRegistrations($ev3K1, 'Murai Batu', 36, [$juris[0], $juris[1], $juris[2]], 'finished');
+
+            $ev3K2 = KategoriLomba::create([
+                'event_id' => $ev3->id, 'nama_kategori' => 'Cucak Ijo Festival', 'jenis_burung' => 'Cucak Ijo',
+                'slug' => 'cucak-ijo-festival', 'biaya' => 200000, 'kuota' => 36, 'jam_mulai' => '10:30', 'jam_selesai' => '12:30', 'status_lomba' => 'finished',
+            ]);
+            $ev3K2->juris()->sync([$juris[3]->id, $juris[4]->id, $juris[5]->id]);
+            $seedRegistrations($ev3K2, 'Cucak Ijo', 36, [$juris[3], $juris[4], $juris[5]], 'finished');
+
+            $ev3K3 = KategoriLomba::create([
+                'event_id' => $ev3->id, 'nama_kategori' => 'Kacer Solo Raya', 'jenis_burung' => 'Kacer',
+                'slug' => 'kacer-solo-raya', 'biaya' => 175000, 'kuota' => 36, 'jam_mulai' => '12:45', 'jam_selesai' => '14:30', 'status_lomba' => 'ongoing',
+            ]);
+            $ev3K3->juris()->sync([$juris[0]->id, $juris[3]->id, $juris[4]->id]);
+            $seedRegistrations($ev3K3, 'Kacer', 36, [$juris[0], $juris[3], $juris[4]], 'ongoing');
+
+            $ev3K4 = KategoriLomba::create([
+                'event_id' => $ev3->id, 'nama_kategori' => 'Kenari Bebas Aksi', 'jenis_burung' => 'Kenari',
+                'slug' => 'kenari-bebas-aksi', 'biaya' => 125000, 'kuota' => 36, 'jam_mulai' => '15:00', 'jam_selesai' => '17:00', 'status_lomba' => 'upcoming',
+            ]);
+            $ev3K4->juris()->sync([$juris[8]->id, $juris[9]->id]);
+            $seedRegistrations($ev3K4, 'Kenari', 36, [$juris[8], $juris[9]], 'upcoming');
+
+            // EVENT 4 (UPCOMING +7 HARI): Stadion Manahan Open Arena, Solo
+            $ev4 = Event::create([
+                'nama_event' => 'Piala Presiden Kicaumania 2026',
+                'tanggal' => now()->addDays(7)->toDateString(),
+                'jam_mulai' => '08:00',
+                'jam_selesai' => '17:00',
+                'lokasi' => 'Stadion Manahan Open Arena, Solo',
+                'deskripsi' => 'Turnamen Akbar Bergengsi Se-Solo Raya & Jawa Tengah • Pendaftaran Early-Bird Dibuka.',
+                'status' => 'active',
+            ]);
+
+            $ev4K1 = KategoriLomba::create([
+                'event_id' => $ev4->id, 'nama_kategori' => 'Murai Batu Presiden Super', 'jenis_burung' => 'Murai Batu',
+                'slug' => 'murai-batu-presiden-super', 'biaya' => 500000, 'kuota' => 36, 'jam_mulai' => '09:00', 'jam_selesai' => '11:00', 'status_lomba' => 'upcoming',
+            ]);
+            $ev4K1->juris()->sync([$juris[0]->id, $juris[1]->id, $juris[2]->id, $juris[3]->id]);
+            $seedRegistrations($ev4K1, 'Murai Batu', 5, [$juris[0], $juris[1], $juris[2], $juris[3]], 'upcoming');
+
+            // Tambah 3 pendaftaran status PENDING dari user berbeda untuk demo antrian verifikasi Admin
+            $pendingCount = 0;
+            $existingUsersInEv4K1 = Pendaftaran::where('kategori_lomba_id', $ev4K1->id)->pluck('user_id')->all();
+            foreach ($poolBySpecies['Murai Batu'] as $key => $bItem) {
+                if (in_array($bItem['user']->id, $existingUsersInEv4K1)) {
+                    continue;
+                }
+                Pendaftaran::create([
+                    'kategori_lomba_id' => $ev4K1->id,
                     'burung_id' => $bItem['burung']->id,
-                ], [
                     'user_id' => $bItem['user']->id,
                     'metode_pembayaran' => 'transfer',
                     'status_pembayaran' => 'pending',
-                    'bukti_pembayaran' => 'bukti_transfer_presiden_'.($pPending + 1).'.jpg',
+                    'bukti_pembayaran' => 'bukti_transfer_presiden_'.($pendingCount + 1).'.jpg',
                 ]);
+                $existingUsersInEv4K1[] = $bItem['user']->id;
+                unset($poolBySpecies['Murai Batu'][$key]);
+                $pendingCount++;
+                if ($pendingCount >= 3) {
+                    break;
+                }
             }
-        }
+            $poolBySpecies['Murai Batu'] = array_values($poolBySpecies['Murai Batu']);
 
-        // -------------------------------------------------------------------------
-        // EVENT 4 (UPCOMING 2): Grand Prix BnR Indonesia Master 2026 (+14 Hari)
-        // -------------------------------------------------------------------------
-        $event4 = Event::firstOrCreate(['nama_event' => 'Grand Prix BnR Indonesia Master 2026'], [
-            'tanggal' => now()->addDays(14)->toDateString(),
-            'jam_mulai' => '08:00',
-            'jam_selesai' => '17:30',
-            'lokasi' => 'Taman Mini Indonesia Indah, Jakarta',
-            'deskripsi' => 'Seri Grand Prix BnR Indonesia Master Road to Asia Bird Championship 2027 • Perebutan Piala Bergilir & Sertifikasi Internasional.',
-            'status' => 'active',
-        ]);
+            $ev4K2 = KategoriLomba::create([
+                'event_id' => $ev4->id, 'nama_kategori' => 'Cucak Ijo Manahan', 'jenis_burung' => 'Cucak Ijo',
+                'slug' => 'cucak-ijo-manahan', 'biaya' => 250000, 'kuota' => 36, 'jam_mulai' => '11:00', 'jam_selesai' => '12:30', 'status_lomba' => 'upcoming',
+            ]);
+            $ev4K2->juris()->sync([$juris[4]->id, $juris[5]->id]);
+            $seedRegistrations($ev4K2, 'Cucak Ijo', 4, [$juris[4], $juris[5]], 'upcoming');
 
-        $ev4KatMurai = KategoriLomba::firstOrCreate([
-            'event_id' => $event4->id,
-            'slug' => 'murai-batu-master-asia',
-        ], [
-            'nama_kategori' => 'Murai Batu Master Asia',
-            'jenis_burung' => 'Murai Batu',
-            'biaya' => 750000,
-            'kuota' => 36,
-            'jam_mulai' => '09:00',
-            'jam_selesai' => '11:30',
-            'status_lomba' => 'upcoming',
-        ]);
-        $ev4KatMurai->juris()->sync([$juris[0]->id, $juris[1]->id, $juris[2]->id, $juris[3]->id, $juris[4]->id]);
+            $ev4K3 = KategoriLomba::create([
+                'event_id' => $ev4->id, 'nama_kategori' => 'Kacer Mataram', 'jenis_burung' => 'Kacer',
+                'slug' => 'kacer-mataram', 'biaya' => 200000, 'kuota' => 36, 'jam_mulai' => '13:30', 'jam_selesai' => '15:00', 'status_lomba' => 'upcoming',
+            ]);
+            $ev4K3->juris()->sync([$juris[6]->id, $juris[7]->id]);
+            $seedRegistrations($ev4K3, 'Kacer', 5, [$juris[6], $juris[7]], 'upcoming');
 
-        $ev4KatCucak = KategoriLomba::firstOrCreate([
-            'event_id' => $event4->id,
-            'slug' => 'cucak-ijo-nasional',
-        ], [
-            'nama_kategori' => 'Cucak Ijo Nasional',
-            'jenis_burung' => 'Cucak Ijo',
-            'biaya' => 350000,
-            'kuota' => 36,
-            'jam_mulai' => '11:30',
-            'jam_selesai' => '13:00',
-            'status_lomba' => 'upcoming',
-        ]);
-        $ev4KatCucak->juris()->sync([$juris[5]->id, $juris[6]->id]);
+            $ev4K4 = KategoriLomba::create([
+                'event_id' => $ev4->id, 'nama_kategori' => 'Lovebird Konslet Mania', 'jenis_burung' => 'Lovebird',
+                'slug' => 'lovebird-konslet-mania', 'biaya' => 150000, 'kuota' => 36, 'jam_mulai' => '15:00', 'jam_selesai' => '16:30', 'status_lomba' => 'upcoming',
+            ]);
+            $ev4K4->juris()->sync([$juris[8]->id, $juris[9]->id]);
+            $seedRegistrations($ev4K4, 'Lovebird', 4, [$juris[8], $juris[9]], 'upcoming');
 
-        $ev4KatKacer = KategoriLomba::firstOrCreate([
-            'event_id' => $event4->id,
-            'slug' => 'kacer-hitam-putih',
-        ], [
-            'nama_kategori' => 'Kacer Hitam Putih',
-            'jenis_burung' => 'Kacer',
-            'biaya' => 250000,
-            'kuota' => 36,
-            'jam_mulai' => '13:30',
-            'jam_selesai' => '15:00',
-            'status_lomba' => 'upcoming',
-        ]);
-        $ev4KatKacer->juris()->sync([$juris[7]->id, $juris[8]->id]);
+            // EVENT 5 (UPCOMING +14 HARI): De Tjolomadoe Arena, Karanganyar (Solo Raya)
+            $ev5 = Event::create([
+                'nama_event' => 'Grand Prix Solo Raya Master 2026',
+                'tanggal' => now()->addDays(14)->toDateString(),
+                'jam_mulai' => '08:00',
+                'jam_selesai' => '17:30',
+                'lokasi' => 'De Tjolomadoe Arena, Karanganyar (Solo Raya)',
+                'deskripsi' => 'Seri Grand Prix Solo Raya Master 2026 • Perebutan Piala Bergilir & Tiket Pendaftaran Online Dibuka.',
+                'status' => 'active',
+            ]);
 
-        $ev4KatAnis = KategoriLomba::firstOrCreate([
-            'event_id' => $event4->id,
-            'slug' => 'anis-merah-teler-mania',
-        ], [
-            'nama_kategori' => 'Anis Merah Teler Mania',
-            'jenis_burung' => 'Anis Merah',
-            'biaya' => 200000,
-            'kuota' => 36,
-            'jam_mulai' => '15:00',
-            'jam_selesai' => '16:30',
-            'status_lomba' => 'upcoming',
-        ]);
-        $ev4KatAnis->juris()->sync([$juris[1]->id, $juris[9]->id]);
+            $ev5K1 = KategoriLomba::create([
+                'event_id' => $ev5->id, 'nama_kategori' => 'Murai Batu Master Solo Raya', 'jenis_burung' => 'Murai Batu',
+                'slug' => 'murai-batu-master-solo-raya', 'biaya' => 750000, 'kuota' => 36, 'jam_mulai' => '09:00', 'jam_selesai' => '11:30', 'status_lomba' => 'upcoming',
+            ]);
+            $ev5K1->juris()->sync([$juris[0]->id, $juris[1]->id, $juris[2]->id, $juris[3]->id, $juris[4]->id]);
+            $seedRegistrations($ev5K1, 'Murai Batu', 5, [$juris[0], $juris[1], $juris[2], $juris[3], $juris[4]], 'upcoming');
 
-        $ev4KatBranjangan = KategoriLomba::firstOrCreate([
-            'event_id' => $event4->id,
-            'slug' => 'branjangan-java-ring',
-        ], [
-            'nama_kategori' => 'Branjangan Java Ring',
-            'jenis_burung' => 'Branjangan',
-            'biaya' => 200000,
-            'kuota' => 36,
-            'jam_mulai' => '16:30',
-            'jam_selesai' => '17:30',
-            'status_lomba' => 'upcoming',
-        ]);
-        $ev4KatBranjangan->juris()->sync([$juris[3]->id, $juris[8]->id]);
+            $ev5K2 = KategoriLomba::create([
+                'event_id' => $ev5->id, 'nama_kategori' => 'Cucak Ijo Karanganyar', 'jenis_burung' => 'Cucak Ijo',
+                'slug' => 'cucak-ijo-karanganyar', 'biaya' => 350000, 'kuota' => 36, 'jam_mulai' => '11:30', 'jam_selesai' => '13:00', 'status_lomba' => 'upcoming',
+            ]);
+            $ev5K2->juris()->sync([$juris[5]->id, $juris[6]->id]);
+            $seedRegistrations($ev5K2, 'Cucak Ijo', 4, [$juris[5], $juris[6]], 'upcoming');
+
+            $ev5K3 = KategoriLomba::create([
+                'event_id' => $ev5->id, 'nama_kategori' => 'Kacer Hitam Putih', 'jenis_burung' => 'Kacer',
+                'slug' => 'kacer-hitam-putih', 'biaya' => 250000, 'kuota' => 36, 'jam_mulai' => '13:30', 'jam_selesai' => '15:00', 'status_lomba' => 'upcoming',
+            ]);
+            $ev5K3->juris()->sync([$juris[7]->id, $juris[8]->id]);
+            $seedRegistrations($ev5K3, 'Kacer', 5, [$juris[7], $juris[8]], 'upcoming');
+
+            $ev5K4 = KategoriLomba::create([
+                'event_id' => $ev5->id, 'nama_kategori' => 'Anis Merah Teler Mania', 'jenis_burung' => 'Anis Merah',
+                'slug' => 'anis-merah-teler-mania', 'biaya' => 200000, 'kuota' => 36, 'jam_mulai' => '15:00', 'jam_selesai' => '16:30', 'status_lomba' => 'upcoming',
+            ]);
+            $ev5K4->juris()->sync([$juris[1]->id, $juris[9]->id]);
+            $seedRegistrations($ev5K4, 'Anis Merah', 4, [$juris[1], $juris[9]], 'upcoming');
+
+            $ev5K5 = KategoriLomba::create([
+                'event_id' => $ev5->id, 'nama_kategori' => 'Branjangan Java Ring', 'jenis_burung' => 'Branjangan',
+                'slug' => 'branjangan-java-ring', 'biaya' => 200000, 'kuota' => 36, 'jam_mulai' => '16:30', 'jam_selesai' => '17:30', 'status_lomba' => 'upcoming',
+            ]);
+            $ev5K5->juris()->sync([$juris[3]->id, $juris[8]->id]);
+            $seedRegistrations($ev5K5, 'Branjangan', 4, [$juris[3], $juris[8]], 'upcoming');
+        });
     }
 }

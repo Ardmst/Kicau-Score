@@ -95,7 +95,7 @@ class ScoringEngineService
         return Pendaftaran::with(['burung.user', 'user', 'kategoriLomba.event', 'penilaians.juri'])
             ->where('kategori_lomba_id', $kategoriId)
             ->where('status_pembayaran', 'verified')
-            ->whereNotNull('total_skor_akhir')
+            ->orderByRaw('CASE WHEN total_skor_akhir IS NULL THEN 1 ELSE 0 END ASC')
             ->orderByDesc('total_skor_akhir')
             ->orderByDesc('rata_audio')
             ->orderByDesc('rata_visual')
